@@ -42,13 +42,15 @@ fmt: tools ## format (gofumpt, goimports)
 vuln: ## govulncheck: reachable vulnerabilities (fetches the vulnerability database)
 	go tool -modfile=tools/go.mod govulncheck ./...
 
-# The second scan covers everything not yet committed, new files included: it stages the whole
-# working tree in a scratch copy of the index (kept beside the real one, which is left alone) and
-# scans that.
+# Three scans: the history, what is staged, and what is not staged. The last one includes new
+# files: they are announced (intent to add, which stores none of their content) in a scratch copy
+# of the index, so that the real index is left alone.
 secrets: tools ## gitleaks: secrets and personal paths in the history and in everything not yet committed
 	$(LEAKS) git
-	@index="$$(git rev-parse --git-path index)" && cp "$$index" "$$index.scan" && \
-		export GIT_INDEX_FILE="$$index.scan" && git add --all && $(LEAKS) git --pre-commit --staged
+	@$(LEAKS) git --pre-commit --staged
+	@index="$$(git rev-parse --git-path index)" && trap 'rm -f "$$index.scan"' EXIT && \
+		cp "$$index" "$$index.scan" && export GIT_INDEX_FILE="$$index.scan" && \
+		git add --intent-to-add --all && $(LEAKS) git --pre-commit
 
 secrets-staged: tools # the pre-commit hook: staged changes only
 	@$(LEAKS) git --pre-commit --staged

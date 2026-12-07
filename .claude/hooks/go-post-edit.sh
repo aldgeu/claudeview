@@ -11,13 +11,15 @@ MAX_LINES=25
 
 file="$(jq -r '.tool_input.file_path // empty')"
 [[ "$file" == *.go && -f "$file" ]] || exit 0
+folder="$(dirname "$file")"
 
 # shellcheck source=go-tools.sh
-. "$(dirname "${BASH_SOURCE[0]}")/go-tools.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/go-tools.sh" "$folder"
 
-# Only code of the module: nothing outside the repository, no fixtures, not the tools module.
-file="${file#"$PWD"/}"
-case "$file" in /*|tools/*|.gocache/*|testdata/*|*/testdata/*) exit 0 ;; esac
+# The file's path within its checkout, as git sees it: the path Claude used may reach the folder
+# through a symlink. Only code of the module: no fixtures, not the tools module.
+file="$(git -C "$folder" rev-parse --show-prefix)$(basename "$file")"
+case "$file" in tools/*|.gocache/*|testdata/*|*/testdata/*) exit 0 ;; esac
 head -n 5 "$file" | grep -qE '^// Code generated .* DO NOT EDIT\.$' && exit 0
 
 # 1. Format in place with the configured formatters (gofumpt, goimports). Never blocks: a syntax

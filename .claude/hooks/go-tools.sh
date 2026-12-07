@@ -2,10 +2,11 @@
 # Copyright 2026-2027 ALDG Advisory B.V.
 # SPDX-License-Identifier: Apache-2.0
 
-# Sourced by the Go hooks: what they share. Moves the hook to the repository root, which is the Go
-# module the hooks check (the tools module is not theirs), with the Makefile's Go settings.
+# Sourced by the Go hooks, with a folder inside the checkout as its argument: what they share.
+# Moves the hook to the root of that checkout (a git worktree is its own), which is the Go module
+# the hooks check (the tools module is not theirs), with the Makefile's Go settings.
 
-root="$(git -C "${CLAUDE_PROJECT_DIR:?}" rev-parse --show-toplevel 2>/dev/null)" || exit 0
+root="$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)" || exit 0
 cd "$root" && [[ -f go.mod ]] || exit 0
 export GOWORK=off GOTOOLCHAIN=local   # as the Makefile: no go.work, never a downloaded toolchain
 
@@ -23,12 +24,30 @@ find_tool() {
   fi
 }
 
+# strip_root: removes the absolute path of the checkout from the lines on stdin. Compares text,
+# not a pattern: a path may hold any character.
+strip_root() {
+  awk -v root="$PWD/" '{
+    while ((at = index($0, root))) $0 = substr($0, 1, at - 1) substr($0, at + length(root))
+    print
+  }'
+}
+
 # run_lint ARGS...: golangci-lint run ARGS, reduced to one "file:line:col: message" line per issue
-# with paths relative to the repository. Call `find_tool golangci-lint` first.
+# with paths relative to the repository, plus a line when the linter itself failed (a broken
+# config, a package that does not load), so that this is never read as "no issues". Call
+# `find_tool golangci-lint` first.
 run_lint() {
-  "${tool_command[@]}" run --show-stats=false --output.text.print-issued-lines=false \
-    --output.text.colors=false "$@" 2>&1 \
-    | sed -e "s#^$PWD/##" -e 's#^\./##' | grep -E '^[^ #].*\.go:[0-9]+'
+  local output status
+  output="$("${tool_command[@]}" run --show-stats=false --output.text.print-issued-lines=false \
+    --output.text.colors=false "$@" 2>&1)"
+  status=$?
+  strip_root <<<"$output" | sed 's#^\./##' | grep -E '^[^ #].*\.go:[0-9]+'
+  # 0: no issues. 1: issues, listed above. 5: no Go files in the package.
+  case $status in
+    0|1|5) ;;
+    *) echo "golangci-lint could not run (exit $status): $(head -n 3 <<<"$output" | tr '\n' ' ')" ;;
+  esac
 }
 
 # first_lines MAX: the first MAX lines of stdin, then how many were left out.

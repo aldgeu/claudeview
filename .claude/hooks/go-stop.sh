@@ -18,22 +18,26 @@ PER_TEST=12       # output lines kept per failing test
 PER_NIL=4         # lines kept per nilaway finding (headline + nil flow)
 MAX_BLOCKS=3
 
+input="$(cat)"
+
 # What this session remembers between stops.
-state="${TMPDIR:-/tmp}/claude-go-stop-$(jq -r '.session_id // "default"')"
+state="${TMPDIR:-/tmp}/claude-go-stop-$(jq -r '.session_id // "default"' <<<"$input")"
 counter="$state.count"          # how often the current findings blocked
 last_findings="$state.hash"     # the findings of the previous stop
 clean_tree="$state.clean"       # the working tree at the last clean run
 scanned_deps="$state.vuln"      # go.mod and go.sum at the last clean govulncheck run
 
+# The checkout the session works in: its working directory, which is a worktree's when it uses one.
 # shellcheck source=go-tools.sh
-. "$(dirname "${BASH_SOURCE[0]}")/go-tools.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/go-tools.sh" "$(jq -r '.cwd // env.CLAUDE_PROJECT_DIR // empty' <<<"$input")"
 
 # --- What changed? ------------------------------------------------------------
 status="$(git status --porcelain --untracked-files=all -- '*.go' go.mod go.sum ':!tools' 2>/dev/null)"
 [[ -n "$status" ]] || { rm -f "$counter" "$last_findings"; exit 0; }
 
-# Every uncommitted file counts here, not only Go code: a test can read a fixture.
-tree="$( { git diff HEAD; git ls-files --others --exclude-standard -z | xargs -0 shasum; } 2>/dev/null \
+# The commit and every uncommitted file count here, not only Go code: a pull can break the changes
+# without touching them, and a test can read a fixture.
+tree="$( { git rev-parse HEAD; git diff HEAD; git ls-files --others --exclude-standard -z | xargs -0 shasum; } 2>/dev/null \
   | shasum -a 256 | cut -c1-16)"
 [[ "$tree" == "$(cat "$clean_tree" 2>/dev/null)" ]] && exit 0
 
@@ -71,8 +75,9 @@ fi
 
 # --- 3. Tests: JSON events -> build errors + failing tests only -----------------
 # No -count=1: the test cache replays the packages whose code, dependencies and files read are
-# unchanged.
-if ! tests_json="$(go test -race -short -json ./... 2>/dev/null)"; then
+# unchanged. The timeout is well under the hook's own (.claude/settings.json), so that a test that
+# hangs is reported as a failure instead of the hook being killed without a word.
+if ! tests_json="$(go test -race -short -timeout 3m -json ./... 2>/dev/null)"; then
   report+="$(
     jq -rs --argjson per "$PER_TEST" '
       def noise: test("^\\s*(=== (RUN|PAUSE|CONT|NAME)|--- (PASS|SKIP|FAIL)|PASS$|FAIL\\s|ok\\s|coverage:)");
@@ -108,21 +113,21 @@ if grep -qE ' go\.(mod|sum)$' <<<"$status"; then
       0) echo "$deps" >"$scanned_deps" ;;
       3) report+="govulncheck: reachable vulnerabilities:"$'\n'
          report+="$(grep -E 'Vulnerability #|Found in:|Fixed in:|^\s+#1: ' <<<"$vulnerabilities")"$'\n' ;;
+      *) report+="govulncheck could not run: $(head -n 2 <<<"$vulnerabilities" | tr '\n' ' ')"$'\n' ;;
     esac
   fi
 fi
 
 # --- Result -------------------------------------------------------------------
-report="$(sed -e "s#$PWD/##g" <<<"$report" | awk 'NF && !/^# / && !seen[$0]++')"
+report="$(strip_root <<<"$report" | awk 'NF && !/^# / && !seen[$0]++')"
 if [[ -z "$report" ]]; then
   rm -f "$counter" "$last_findings"; echo "$tree" >"$clean_tree"
   exit 0
 fi
 
-# Findings are compared by the lines that name a file or a failing test. The output under them
-# (a race report, a panic) carries addresses that differ from run to run.
-named="$(grep -E '^(FAIL |[^[:space:]]+\.go:[0-9]+)' <<<"$report")"
-findings_hash="$(shasum -a 256 <<<"${named:-$report}" | cut -c1-16)"
+# Findings are compared without the addresses and goroutine numbers of a race report or a panic,
+# which differ from run to run.
+findings_hash="$(sed -E 's/0x[0-9a-f]+//g; s/goroutine [0-9]+//g' <<<"$report" | shasum -a 256 | cut -c1-16)"
 blocks="$(cat "$counter" 2>/dev/null || echo 0)"
 body="$(first_lines "$MAX_LINES" <<<"$report")"
 

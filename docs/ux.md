@@ -26,8 +26,8 @@ answers three questions, in this order:
 - **Nothing hidden.** Sessions outside the visible rows are counted in the header, and the footer
   says how many are below and whether any of them needs a person.
 - **Measured, not estimated.** A value is shown only when it is read from a recorded source. A value
-  that cannot be read is shown as `–`, never guessed. The one documented default in use (the
-  auto-compact point, below) is marked as a default until the session's own value is known.
+  that cannot be read is shown as `–`, never guessed. The only built-in constant is the context
+  window of each current Claude model.
 - **Never colour alone.** Every state has an icon, a word and a colour. The dashboard stays readable
   without colour (`NO_COLOR`) and with a colour vision deficiency.
 - **Untrusted text.** Names, titles, branches and paths come from session data and pass through the
@@ -57,8 +57,9 @@ bright, and quiet with dim text. A panel has exactly three levels:
 1. **Large: the state and how long it has lasted.** The state icon and the time in that state, drawn
    in block digits two rows tall and in the state's colour, with the state word and its reason
    beside it. This is the one element readable from across the room.
-2. **Medium: context.** One bold line: a bar and the share of the context used on the way to the
-   auto-compact point.
+2. **Medium: context.** One bold line: a bar and the share of the model's context window in use.
+   Once the session has compacted automatically, a tick on the bar marks the token count at which
+   that happened.
 3. **Small: everything else, icon led and dim.** Model and mode, agents and sub-agents, tokens,
    prompt cache, session age.
 
@@ -70,7 +71,7 @@ The session's identity (repository and branch) is the panel's title, in the bord
 │  ▲   █ █  █▀▄▀█     NEEDS YOU          │
 │      ▀▀█  █ ▀ █     permission         │
 │                                        │
-│  ctx ▓▓▓▓▓▓░░░░  61%  of 367k          │
+│  ctx ▓▓░░░░░░░░  24%  of 1M            │
 │                                        │
 │  ◆ fable-5.2 PLAN   ⑂ 1+3   ⏱ 2h14m    │
 │  Σ 1.2M tokens      ❄ cache 11m        │
@@ -87,6 +88,7 @@ The session's identity (repository and branch) is the panel's title, in the bord
 - Four columns by two rows on a wide terminal. The column count drops to three, two or one as the
   terminal narrows; a panel never shrinks below its minimum width.
 - More sessions than fit: the grid scrolls by whole rows.
+- The dashboard refreshes every 3 seconds.
 - Header: counts per state (`2 need you · 5 working · 2 your turn`) and the combined token rate.
 - Footer: what is below the fold (`▼ 1 more below (1 needs you)`) and the keys.
 - Keys: arrows or `hjkl` move the selection, `enter` opens the detail view, `s` toggles the sort,
@@ -101,7 +103,8 @@ The session's identity (repository and branch) is the panel's title, in the bord
 | Repository, branch | The working directory's `.git`, and the branch recorded in the transcript |
 | Model, plan mode | The latest transcript entries of the session |
 | Tokens, context used | The usage recorded with each response in the transcript |
-| Auto-compact point | The token count recorded at the session's last automatic compaction; before the first one, the documented default, marked as a default |
+| Context window | A fixed table of the current Claude models. A model that is not in it shows the token count without a percentage |
+| Compaction tick | The token count recorded at the session's last automatic compaction; absent until there is one |
 | Cache expiry | The time of the last request plus the cache lifetime recorded with it |
 | Sub-agents | The session's sub-agent transcripts |
 

@@ -1,5 +1,5 @@
 # gitleaks configuration (`make secrets`, the commit hooks and CI). The built-in rules for keys and
-# tokens, plus one of our own.
+# tokens, plus two of our own.
 
 [extend]
 useDefault = true
@@ -14,6 +14,17 @@ regex = '''(?:/(?:Users|home)/|-Users-)([A-Za-z0-9._]+)'''
 secretGroup = 1
 keywords = ["/users/", "/home/", "-users-"]
 
-[[rules.allowlists]]
+# The same path as Claude writes it in the name of a project folder on Linux: -home-NAME-project.
+# Narrower than the rule above, because "-home-" also occurs in flags and ordinary words: nothing
+# but a separator may precede it, and a further part must follow the name.
+[[rules]]
+id = "home-directory-folder-name"
+description = "A project folder name carrying the home directory of a real user"
+regex = '''(?:(?m:^)|[^A-Za-z0-9-])-home-([A-Za-z0-9._]+)-'''
+secretGroup = 1
+keywords = ["-home-"]
+
+[[allowlists]]
 description = "the placeholder for fixtures and examples, the CI runner's account, the macOS shared folder"
+targetRules = ["home-directory-path", "home-directory-folder-name"]
 regexes = ['''^(example|runner|Shared)$''']
