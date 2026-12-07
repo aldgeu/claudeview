@@ -1,0 +1,87 @@
+{
+  "env": {
+    "CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR": "1",
+    "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1",
+    "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1",
+    "CLAUDE_CODE_HIDE_CWD": "1",
+    "CLAUDE_CODE_MCP_ALLOWLIST_ENV": "1",
+    "DISABLE_ERROR_REPORTING": "1",
+    "DISABLE_TELEMETRY": "1"
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|MultiEdit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/go-post-edit.sh",
+            "timeout": 90
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/go-stop.sh",
+            "timeout": 600
+          }
+        ]
+      }
+    ]
+  },
+  "permissions": {
+    "deny": [
+      "Read(**/.env)",
+      "Read(**/.envrc)",
+      "Read(**/.env.*)",
+      "Edit(**/.env)",
+      "Edit(**/.envrc)",
+      "Edit(**/.env.*)",
+      "Write(**/.env)",
+      "Write(**/.envrc)",
+      "Write(**/.env.*)",
+      "MultiEdit(**/.env)",
+      "MultiEdit(**/.envrc)",
+      "MultiEdit(**/.env.*)"
+    ]
+  },
+  "enabledPlugins": {
+    "claude-codesetup@claude-plugins-official": true,
+    "claude-code-setup@claude-plugins-official": true,
+    "claude-md-management@claude-plugins-official": true,
+    "claude-security@claude-plugins-official": true,
+    "code-review@claude-plugins-official": true,
+    "code-simplifier@claude-plugins-official": true,
+    "commit-commands@claude-plugins-official": true,
+    "context7@claude-plugins-official": true,
+    "feature-dev@claude-plugins-official": true,
+    "frontend-design@claude-plugins-official": true,
+    "github@claude-plugins-official": true,
+    "go-lsp@claude-plugins-official": true,
+    "hookify@claude-plugins-official": true,
+    "mcp-server-dev@claude-plugins-official": true,
+    "playwright@claude-plugins-official": true,
+    "pr-review-toolkit@claude-plugins-official": true,
+    "pyright-lsp@claude-plugins-official": true,
+    "security-guidance@claude-plugins-official": true,
+    "skill-creator@claude-plugins-official": true,
+    "terraform@claude-plugins-official": true,
+    "typescript-lsp@claude-plugins-official": true
+  },
+  "fullHeight": true,
+  "tui": "fullscreen",
+  "autoCompactEnabled": true,
+  "autoMemoryEnabled": true,
+  "autoMemoryDirectory": ".claude/memory",
+  "sandbox": {
+    "enabled": true,
+    "network": {
+      "allowLocalBinding": true
+    }
+  },
+  "worktree": { "baseRef": "head" }
+}
