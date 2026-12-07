@@ -15,6 +15,7 @@ import (
 
 	"github.com/aldgeu/claudeview/internal/dashboard"
 	"github.com/aldgeu/claudeview/internal/livelist"
+	"github.com/aldgeu/claudeview/internal/vscode"
 )
 
 // Name is the command's name, as typed and as shown in its output.
@@ -26,10 +27,11 @@ const RefreshInterval = 3 * time.Second
 // Config sets up the app.
 type Config struct {
 	Version         string
-	ClaudeDirectory string           // Claude Code's folder, which holds the transcripts
-	ASCII           bool             // draw with ASCII only
-	Lister          Lister           // the live sessions; nil runs `claude agents --json`
-	Now             func() time.Time // the clock; nil means time.Now
+	ClaudeDirectory string                 // Claude Code's folder, which holds the transcripts
+	ASCII           bool                   // draw with ASCII only
+	Lister          Lister                 // the live sessions; nil runs `claude agents --json`
+	Opener          dashboard.WindowOpener // brings a VS Code session's window forward; nil runs `code`
+	Now             func() time.Time       // the clock; nil means time.Now
 }
 
 // App is the dashboard.
@@ -42,6 +44,9 @@ type App struct {
 func New(config Config) *App {
 	if config.Lister == nil {
 		config.Lister = livelist.Command{Path: "claude"}
+	}
+	if config.Opener == nil {
+		config.Opener = vscode.New()
 	}
 	if config.Now == nil {
 		config.Now = time.Now
@@ -56,6 +61,7 @@ func (app *App) Run(ctx context.Context, input io.Reader, output io.Writer) erro
 		Interval: RefreshInterval,
 		ASCII:    app.config.ASCII,
 		Now:      app.config.Now,
+		Opener:   app.config.Opener,
 	})
 }
 

@@ -22,12 +22,25 @@ type Source interface {
 	Collect(ctx context.Context) ([]Session, error)
 }
 
+// WindowOpener brings the editor window of a session to the front and switches it to the session.
+// directory and sessionID come from session data and are untrusted.
+type WindowOpener interface {
+	OpenWindow(ctx context.Context, directory, sessionID string) error
+}
+
 // Options set up the live dashboard.
 type Options struct {
 	Interval time.Duration    // time between refreshes
 	ASCII    bool             // draw with ASCII only
 	Now      func() time.Time // the clock; nil means time.Now
+	Opener   WindowOpener     // opens a VS Code session's window; nil when that is not available
 }
+
+// doubleClick is the longest time between the two clicks of a double click.
+const doubleClick = 400 * time.Millisecond
+
+// noteLifetime is how long a note stays in the footer.
+const noteLifetime = 5 * time.Second
 
 // Run shows the live dashboard on output, reading keys from input, until the person quits or ctx
 // is done.
@@ -78,6 +91,13 @@ type model struct {
 	offset         int    // the first line of the grid shown
 	attentionFirst bool
 	screen         screen
+
+	clickedID string    // the panel of the latest left click, for telling a double click
+	clickedAt time.Time // when that click came
+
+	note     string    // a short message for the footer, terminal-safe; "" for none
+	noteWarn bool      // the note reports a failure
+	noteAt   time.Time // when the note was set; it shows for noteLifetime
 }
 
 // refreshed carries the result of a refresh.
@@ -85,6 +105,9 @@ type refreshed struct {
 	sessions []Session
 	err      error
 }
+
+// windowOpened carries the result of opening a session's window.
+type windowOpened struct{ err error }
 
 // tick asks for the next refresh.
 type tick struct{}
@@ -124,6 +147,12 @@ func (m model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Tick(m.options.Interval, func(time.Time) tea.Msg { return tick{} })
 	case tick:
 		return m, m.refresh
+	case windowOpened:
+		if message.err != nil {
+			m.setNote("could not open VS Code: "+termsafe.String(message.err.Error()), true)
+		} else {
+			m.setNote("opened in VS Code", false)
+		}
 	case tea.WindowSizeMsg:
 		m.width, m.height = message.Width, message.Height
 		m.settle()
@@ -144,6 +173,8 @@ func (m model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 
 // key handles a key press.
 func (m model) key(key string) (tea.Model, tea.Cmd) {
+	// a key may move the selection or change the screen, so the next click starts afresh
+	m.clickedID, m.clickedAt = "", time.Time{}
 	switch key {
 	case "q", "ctrl+c":
 		return m, tea.Quit
@@ -188,9 +219,15 @@ func (m model) key(key string) (tea.Model, tea.Cmd) {
 	}
 	grid := newLayout(m.width, m.height-chrome+2)
 	index, selected := m.selectedIndex(panels)
-	if key == "enter" {
+	switch key {
+	case "enter":
 		if selected {
 			m.open(panels[index])
+		}
+		return m, nil
+	case "o":
+		if selected {
+			return m.activate(panels[index])
 		}
 		return m, nil
 	}
@@ -229,7 +266,8 @@ func (m model) key(key string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// click selects what was clicked: a tab, or a panel; a click on the selected panel opens it.
+// click selects what was clicked: a tab, or a panel. A second click on the same panel within
+// doubleClick is a double click, which activates it.
 func (m model) click(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 	if mouse.Button != tea.MouseLeft {
 		return m, nil
@@ -249,16 +287,58 @@ func (m model) click(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 	panels := m.items()
 	arranged := m.theme.arrange(panels, m.width, m.selectedID, m.now)
 	for _, place := range arranged.panels {
-		if place.area.contains(mouse.X, mouse.Y-bodyTop+m.offset) {
-			if place.panel.id == m.selectedID {
-				m.open(place.panel)
-			} else {
-				m.selectedID = place.panel.id
-			}
+		if !place.area.contains(mouse.X, mouse.Y-bodyTop+m.offset) {
+			continue
 		}
+		if place.panel.id == m.clickedID && place.panel.id == m.selectedID && m.now.Sub(m.clickedAt) <= doubleClick {
+			m.clickedID, m.clickedAt = "", time.Time{}
+			return m.activate(place.panel)
+		}
+		m.selectedID = place.panel.id
+		m.clickedID, m.clickedAt = place.panel.id, m.now
+		m.settle()
+		return m, nil
 	}
-	m.settle()
 	return m, nil
+}
+
+// activate does what a double click or `o` does to a panel: a project panel opens the project's
+// tab; a VS Code session's window is brought to the front; any other session gets a note saying
+// where it runs.
+func (m model) activate(panel item) (tea.Model, tea.Cmd) {
+	if panel.group != nil {
+		m.openTab(panel.group.project)
+		return m, nil
+	}
+	session := panel.session
+	separator := " " + m.theme.glyphs.separator + " "
+	switch {
+	case session.Entrypoint == "":
+		m.setNote("no messages yet"+separator+"app not known", false)
+		return m, nil
+	case session.Entrypoint == "cli":
+		m.setNote("runs in a terminal"+separator+"no window to open", false)
+		return m, nil
+	case session.Entrypoint != "claude-vscode":
+		m.setNote("runs in "+session.Host()+separator+"only VS Code sessions open", false)
+		return m, nil
+	case m.options.Opener == nil:
+		m.setNote("opening VS Code is not available", true)
+		return m, nil
+	case session.altered:
+		m.setNote("could not open VS Code: the session's directory or ID holds control characters", true)
+		return m, nil
+	}
+	m.setNote("opening "+session.project()+" in VS Code", false)
+	ctx, opener, directory, id := m.ctx, m.options.Opener, session.Directory, session.ID
+	return m, func() tea.Msg {
+		return windowOpened{err: opener.OpenWindow(ctx, directory, id)}
+	}
+}
+
+// setNote shows text in the footer for noteLifetime. text must be terminal-safe.
+func (m *model) setNote(text string, warn bool) {
+	m.note, m.noteWarn, m.noteAt = text, warn, m.now
 }
 
 // open goes one level deeper: on ALL, to the panel's project tab, whether the project has one
@@ -281,6 +361,7 @@ func (m *model) openTab(project string) {
 		return
 	}
 	m.tab, m.screen, m.offset, m.selectedID = project, screenGrid, 0, ""
+	m.clickedID, m.clickedAt = "", time.Time{}
 	m.settle()
 }
 
@@ -443,6 +524,12 @@ func (m model) grid() string {
 func (m model) scrollNote(panels []item, arranged arrangement, body int) string {
 	if m.err != nil {
 		return m.theme.warn.Render(m.theme.glyphs.needsYou + " refresh failed: " + termsafe.String(m.err.Error()))
+	}
+	if m.note != "" && m.now.Sub(m.noteAt) < noteLifetime {
+		if m.noteWarn {
+			return m.theme.warn.Render(m.note)
+		}
+		return m.theme.faint.Render(m.note)
 	}
 	var above, below, aboveWaiting, belowWaiting int
 	for _, place := range arranged.panels {

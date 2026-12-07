@@ -85,6 +85,10 @@ type Session struct {
 	CacheRenewedAt time.Time     // the latest response, which renewed the cache
 
 	Subagents []Subagent
+
+	// altered is set by safe when making the ID or the directory terminal-safe changed them: they
+	// then no longer name the session's own, and no program is given them.
+	altered bool
 }
 
 // PlanMode reports whether the session is in plan mode.
@@ -203,6 +207,7 @@ func (session Session) labelInProject() string {
 
 // safe returns the session with every text field made terminal-safe.
 func (session Session) safe() Session {
+	session.altered = termsafe.String(session.ID) != session.ID || termsafe.String(session.Directory) != session.Directory
 	for _, field := range []*string{
 		&session.ID, &session.Name, &session.Title, &session.Directory, &session.Repository, &session.Branch,
 		&session.Entrypoint, &session.Reason, &session.Model, &session.ModelID, &session.PermissionMode,

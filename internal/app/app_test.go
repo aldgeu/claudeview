@@ -254,3 +254,18 @@ func TestSubagentFinishIsSeen(t *testing.T) {
 		write(meta, `{"agentType":"Explore","finished":true}`, now.Add(time.Second))
 	}
 }
+
+// fakeOpener opens nothing.
+type fakeOpener struct{}
+
+func (fakeOpener) OpenWindow(context.Context, string, string) error { return nil }
+
+func TestOpener(t *testing.T) {
+	t.Parallel()
+	if _, ok := New(Config{Opener: fakeOpener{}}).config.Opener.(fakeOpener); !ok {
+		t.Error("the opener given is not the one used")
+	}
+	if New(Config{}).config.Opener == nil {
+		t.Error("no opener by default")
+	}
+}

@@ -420,9 +420,11 @@ func (theme theme) help(width int, interval time.Duration) string {
 		theme.bold.Render("Keys"),
 		"arrows or hjkl  move        enter  open        s  needs-you-first",
 		"tab, shift+tab  next tab    0-9    go to tab   ?  help",
-		"pgup pgdn       page        click  select, open, switch tab   q  quit",
+		"pgup pgdn       page        click  select, switch tab   q  quit",
+		"double click, o a VS Code session: bring its window to the front;",
+		"                a project panel: open its tab",
 		"",
-		theme.faint.Render(fmt.Sprintf("Refreshes every %s. Reads only; changes nothing.", interval)),
+		theme.faint.Render(fmt.Sprintf("Refreshes every %s. Reads only; starts VS Code only when you ask.", interval)),
 	}
 	return theme.frame("help", rows, width, lipgloss.RoundedBorder(), colourSelected)
 }

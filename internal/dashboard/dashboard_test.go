@@ -6,6 +6,7 @@ package dashboard
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -193,23 +194,391 @@ func TestClicks(t *testing.T) {
 		t.Fatalf("clicking tab %q opened %q", places[2].project, m.tab)
 	}
 	m = press(t, m, "0")
-	// The second panel of the first row: example-web.
+	// The second panel of the first row: example-web. The fixture's clock stands still, so a
+	// second click is a double click; its session has no messages yet, so nothing opens.
 	next, _ = m.click(tea.Mouse{X: newLayout(160, 0).panelWidth + 3, Y: bodyTop + 3, Button: tea.MouseLeft})
 	m = next.(model)
 	if m.selectedID != "b1" {
 		t.Errorf("click selected %q, want b1", m.selectedID)
 	}
-	next, _ = m.click(tea.Mouse{X: newLayout(160, 0).panelWidth + 3, Y: bodyTop + 3, Button: tea.MouseLeft})
-	if m = next.(model); m.tab != "example-web" || m.screen != screenGrid {
-		t.Errorf("a second click on a panel on ALL: tab %q, screen %v; want example-web's tab", m.tab, m.screen)
+	next, command := m.click(tea.Mouse{X: newLayout(160, 0).panelWidth + 3, Y: bodyTop + 3, Button: tea.MouseLeft})
+	if m = next.(model); m.tab != "" || m.screen != screenGrid || m.selectedID != "b1" || command != nil {
+		t.Errorf("a double click on a session that is not in VS Code: tab %q, screen %v, selected %q; want it kept on ALL", m.tab, m.screen, m.selectedID)
 	}
-	// On the project's tab the session is the first panel; two clicks open its detail.
+	// A double click on a project panel opens the project's tab.
 	for range 2 {
 		next, _ = m.click(tea.Mouse{X: 3, Y: bodyTop + 3, Button: tea.MouseLeft})
 		m = next.(model)
 	}
-	if m.screen != screenDetail {
-		t.Error("a second click on a session on its project's tab does not open its detail")
+	if m.tab != "example-api" || m.screen != screenGrid {
+		t.Errorf("a double click on a project panel: tab %q, screen %v; want example-api's tab", m.tab, m.screen)
+	}
+}
+
+// fakeOpener records the windows it was asked to open, and fails with err.
+type fakeOpener struct {
+	calls [][2]string
+	err   error
+}
+
+func (opener *fakeOpener) OpenWindow(_ context.Context, directory, sessionID string) error {
+	opener.calls = append(opener.calls, [2]string{directory, sessionID})
+	return opener.err
+}
+
+// clocked builds a loaded model whose clock the test moves through the returned pointer.
+func clocked(t *testing.T, sessions []Session, opener WindowOpener) (model, *time.Time) {
+	t.Helper()
+	clock := now
+	options := Options{Now: func() time.Time { return clock }}
+	if opener != nil {
+		options.Opener = opener
+	}
+	m := newModel(t.Context(), fakeSource{}, options)
+	next, _ := m.Update(tea.WindowSizeMsg{Width: 160, Height: 24})
+	next, _ = next.Update(refreshed{sessions: sessions})
+	return next.(model), &clock
+}
+
+// clickAt sends a left click at x, y through Update, and runs the command it returns, if any,
+// feeding its message back in.
+func clickAt(t *testing.T, m model, x, y int) (model, bool) {
+	t.Helper()
+	next, command := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+	m = next.(model)
+	if command == nil {
+		return m, false
+	}
+	next, _ = m.Update(command())
+	return next.(model), true
+}
+
+func TestDoubleClick(t *testing.T) {
+	t.Parallel()
+	second := newLayout(160, 0).panelWidth + 3 // the second panel of the first row
+	tests := []struct {
+		name       string
+		entrypoint string
+		gap        time.Duration
+		wantCall   bool
+		wantNote   string
+	}{
+		{name: "VS Code, double click", entrypoint: "claude-vscode", gap: 300 * time.Millisecond, wantCall: true, wantNote: "opened in VS Code"},
+		{name: "VS Code, exactly 400 ms", entrypoint: "claude-vscode", gap: doubleClick, wantCall: true, wantNote: "opened in VS Code"},
+		{name: "VS Code, two slow clicks", entrypoint: "claude-vscode", gap: 500 * time.Millisecond},
+		{name: "terminal", entrypoint: "cli", gap: 100 * time.Millisecond, wantNote: "runs in a terminal · no window to open"},
+		{name: "Desktop", entrypoint: "claude-desktop", gap: 100 * time.Millisecond, wantNote: "runs in Desktop · only VS Code sessions open"},
+		{name: "never prompted", entrypoint: "", gap: 100 * time.Millisecond, wantNote: "no messages yet · app not known"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			sessions := fixture()
+			sessions[0].Entrypoint = test.entrypoint
+			opener := &fakeOpener{}
+			m, clock := clocked(t, sessions, opener)
+			m = press(t, m, "1") // example-api's tab: the login session a1 is the second panel
+			m, ran := clickAt(t, m, second, bodyTop+3)
+			if ran || m.selectedID != "a1" {
+				t.Fatalf("first click: selected %q, command %v; want a1 selected and nothing run", m.selectedID, ran)
+			}
+			*clock = clock.Add(test.gap)
+			m, _ = clickAt(t, m, second, bodyTop+3)
+			if test.wantCall {
+				if want := [][2]string{{"/Users/example/code/example-api", "a1"}}; !slices.Equal(opener.calls, want) {
+					t.Errorf("opened %v, want %v", opener.calls, want)
+				}
+			} else if len(opener.calls) != 0 {
+				t.Errorf("opened %v, want nothing", opener.calls)
+			}
+			if m.screen != screenGrid || m.selectedID != "a1" {
+				t.Errorf("screen %v, selected %q; want the grid with a1 still selected", m.screen, m.selectedID)
+			}
+			footer := plain(m.render())
+			if test.wantNote != "" && !strings.Contains(footer, test.wantNote) {
+				t.Errorf("footer does not say %q:\n%s", test.wantNote, footer)
+			}
+			if test.wantNote == "" && strings.Contains(footer, "opening example-api") {
+				t.Errorf("footer reports an opening:\n%s", footer)
+			}
+		})
+	}
+}
+
+func TestClickSequences(t *testing.T) {
+	t.Parallel()
+	first, second := 3, newLayout(160, 0).panelWidth+3 // on example-api's tab: a2, then a1
+	y := bodyTop + 3
+	tests := []struct {
+		name      string
+		steps     func(t *testing.T, m model) model
+		wantCalls int
+	}{
+		{
+			name: "A, B, A quickly",
+			steps: func(t *testing.T, m model) model {
+				t.Helper()
+				m, _ = clickAt(t, m, first, y)
+				m, _ = clickAt(t, m, second, y)
+				m, _ = clickAt(t, m, first, y)
+				if m.selectedID != "a2" {
+					t.Errorf("selected %q, want a2", m.selectedID)
+				}
+				return m
+			},
+		},
+		{
+			name: "three quick clicks",
+			steps: func(t *testing.T, m model) model {
+				t.Helper()
+				for range 3 {
+					m, _ = clickAt(t, m, second, y)
+				}
+				return m
+			},
+			wantCalls: 1,
+		},
+		{
+			name: "a refresh between the clicks",
+			steps: func(t *testing.T, m model) model {
+				t.Helper()
+				m, _ = clickAt(t, m, second, y)
+				next, _ := m.Update(refreshed{sessions: m.sessions})
+				m, _ = clickAt(t, next.(model), second, y)
+				return m
+			},
+			wantCalls: 1,
+		},
+		{
+			name: "click, arrow away, arrow back, click",
+			steps: func(t *testing.T, m model) model {
+				t.Helper()
+				m, _ = clickAt(t, m, second, y)
+				m = press(t, m, "left", "right")
+				if m.selectedID != "a1" {
+					t.Fatalf("setup: selected %q, want a1", m.selectedID)
+				}
+				m, _ = clickAt(t, m, second, y)
+				return m
+			},
+		},
+		{
+			name: "two clicks on the detail screen",
+			steps: func(t *testing.T, m model) model {
+				t.Helper()
+				m = press(t, m, "right", "right", "enter")
+				if m.screen != screenDetail {
+					t.Fatalf("setup: screen %v, want the detail", m.screen)
+				}
+				for range 2 {
+					m, _ = clickAt(t, m, second, y)
+				}
+				if m.screen != screenDetail {
+					t.Errorf("screen %v after the clicks, want the detail", m.screen)
+				}
+				return m
+			},
+		},
+		{
+			name: "two clicks on the help screen",
+			steps: func(t *testing.T, m model) model {
+				t.Helper()
+				m = press(t, m, "right", "right", "?")
+				for range 2 {
+					m, _ = clickAt(t, m, second, y)
+				}
+				if m.screen != screenHelp {
+					t.Errorf("screen %v after the clicks, want help", m.screen)
+				}
+				return m
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			sessions := fixture()
+			sessions[1].Entrypoint = "claude-vscode" // a2 opens too, so that any activation shows
+			opener := &fakeOpener{}
+			m, _ := clocked(t, sessions, opener)
+			test.steps(t, press(t, m, "1"))
+			if len(opener.calls) != test.wantCalls {
+				t.Errorf("opened %v, want %d call(s)", opener.calls, test.wantCalls)
+			}
+		})
+	}
+}
+
+func TestLateOpenResultOnlySetsTheNote(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		keys []string
+	}{
+		{name: "after a tab switch", keys: []string{"1", "right", "right", "0"}},
+		{name: "on the detail screen", keys: []string{"1", "right", "right", "enter"}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			m, _ := clocked(t, fixture(), &fakeOpener{})
+			before := press(t, m, test.keys...)
+			next, command := before.Update(windowOpened{err: errors.New("run code: exit status 1")})
+			after := next.(model)
+			if command != nil {
+				t.Error("the result returned a command")
+			}
+			if after.note != "could not open VS Code: run code: exit status 1" || !after.noteWarn {
+				t.Errorf("note %q, warn %v; want the failure", after.note, after.noteWarn)
+			}
+			if after.tab != before.tab || after.screen != before.screen || after.selectedID != before.selectedID ||
+				after.offset != before.offset || after.attentionFirst != before.attentionFirst ||
+				after.clickedID != before.clickedID || len(after.sessions) != len(before.sessions) {
+				t.Errorf("state changed: tab %q→%q, screen %v→%v, selected %q→%q, offset %d→%d",
+					before.tab, after.tab, before.screen, after.screen, before.selectedID, after.selectedID, before.offset, after.offset)
+			}
+		})
+	}
+}
+
+func TestNotesInASCII(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		entrypoint string
+		opener     WindowOpener
+		altered    bool
+	}{
+		{name: "never prompted", entrypoint: ""},
+		{name: "terminal", entrypoint: "cli"},
+		{name: "Desktop", entrypoint: "claude-desktop"},
+		{name: "no opener", entrypoint: "claude-vscode"},
+		{name: "altered", entrypoint: "claude-vscode", opener: &fakeOpener{}, altered: true},
+		{name: "opening", entrypoint: "claude-vscode", opener: &fakeOpener{}},
+		{name: "failed", entrypoint: "claude-vscode", opener: &fakeOpener{err: errors.New("run code: exit status 1")}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			sessions := fixture()
+			sessions[0].Entrypoint = test.entrypoint
+			if test.altered {
+				sessions[0].ID = "a1\x1b[2J"
+			}
+			m := newModel(t.Context(), fakeSource{}, Options{ASCII: true, Now: func() time.Time { return now }, Opener: test.opener})
+			next, _ := m.Update(tea.WindowSizeMsg{Width: 160, Height: 24})
+			next, _ = next.Update(refreshed{sessions: sessions})
+			m = press(t, next.(model), "1", "right", "right")
+			next, command := m.Update(tea.KeyPressMsg{Code: 'o', Text: "o"})
+			m = next.(model)
+			notes := []string{m.note}
+			if command != nil {
+				next, _ = m.Update(command())
+				notes = append(notes, next.(model).note)
+			}
+			for _, note := range notes {
+				if note == "" {
+					t.Error("no note")
+				}
+				for _, character := range note {
+					if character > 0x7f {
+						t.Errorf("note %q holds %q, which is not ASCII", note, character)
+						break
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestOpenKey(t *testing.T) {
+	t.Parallel()
+	opener := &fakeOpener{}
+	m, _ := clocked(t, fixture(), opener)
+	m = press(t, m, "1", "o")
+	if m.selectedID != "" || len(opener.calls) != 0 {
+		t.Fatalf("o with nothing selected: selected %q, opened %v; want nothing", m.selectedID, opener.calls)
+	}
+	m = press(t, m, "right", "right") // the first key selects a2, the second moves to a1
+	next, command := m.Update(tea.KeyPressMsg{Code: 'o', Text: "o"})
+	m = next.(model)
+	if command == nil {
+		t.Fatal("o on a VS Code session returns no command")
+	}
+	if footer := plain(m.render()); !strings.Contains(footer, "opening example-api in VS Code") {
+		t.Errorf("footer does not say the window is opening:\n%s", footer)
+	}
+	next, _ = m.Update(command())
+	m = next.(model)
+	if want := [][2]string{{"/Users/example/code/example-api", "a1"}}; !slices.Equal(opener.calls, want) {
+		t.Errorf("opened %v, want %v", opener.calls, want)
+	}
+	m = press(t, m, "0", "right", "o") // the example-api project panel on ALL
+	if m.tab != "example-api" {
+		t.Errorf("o on a project panel: tab %q, want example-api", m.tab)
+	}
+	m = press(t, m, "right", "enter")
+	if m.screen != screenDetail || len(opener.calls) != 1 {
+		t.Errorf("enter on a session: screen %v, opened %v; want its detail and no window", m.screen, opener.calls)
+	}
+}
+
+func TestOpenResult(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		opener   WindowOpener
+		want     string
+		wantGone string
+	}{
+		{name: "opened", opener: &fakeOpener{}, want: "opened in VS Code"},
+		{
+			name: "failed", opener: &fakeOpener{err: errors.New("run code: exit status 1\x1b]0;owned\x07")},
+			want: "could not open VS Code: run code: exit status 1", wantGone: "owned",
+		},
+		{name: "no opener", want: "opening VS Code is not available"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			m, clock := clocked(t, fixture(), test.opener)
+			m = press(t, m, "1", "right", "right")
+			next, command := m.Update(tea.KeyPressMsg{Code: 'o', Text: "o"})
+			m = next.(model)
+			if command != nil {
+				next, _ = m.Update(command())
+				m = next.(model)
+			}
+			screen := m.render()
+			if !strings.Contains(plain(screen), test.want) {
+				t.Errorf("footer does not say %q:\n%s", test.want, plain(screen))
+			}
+			if test.wantGone != "" && (strings.Contains(screen, test.wantGone) || strings.Contains(screen, "\x1b]")) {
+				t.Errorf("error text reached the terminal unfiltered: %q", screen)
+			}
+			*clock = clock.Add(noteLifetime + time.Second)
+			next, _ = m.Update(tick{})
+			if screen := plain(next.(model).render()); strings.Contains(screen, test.want) {
+				t.Errorf("the note is still there after %v:\n%s", noteLifetime, screen)
+			}
+		})
+	}
+}
+
+func TestAlteredSessionIsNotOpened(t *testing.T) {
+	t.Parallel()
+	sessions := fixture()
+	sessions[0].Directory = "/Users/example/code/example-api\x1b[2J"
+	opener := &fakeOpener{}
+	m, _ := clocked(t, sessions, opener)
+	m = press(t, m, "1", "right", "right")
+	next, command := m.Update(tea.KeyPressMsg{Code: 'o', Text: "o"})
+	m = next.(model)
+	if command != nil {
+		t.Error("o returned a command for a directory that held control characters")
+	}
+	if footer := plain(m.render()); !strings.Contains(footer, "control characters") {
+		t.Errorf("footer does not say why:\n%s", footer)
 	}
 }
 
