@@ -1,0 +1,63 @@
+# Runs what `make check` runs locally, with the same pinned tools, and builds the binary.
+#
+# Kept safe for a public repository:
+# - `pull_request`, never `pull_request_target`: code from a fork runs with a read-only token and
+#   no secrets.
+# - The token can only read the repository; no job is given more.
+# - Actions are pinned to a full commit hash (Dependabot keeps them current).
+# - Nothing from an event (titles, branch names, ...) is interpolated into a script.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 5 * * 1" # Mondays: a vulnerability can be published without any change here
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # What gives the same answer on every system runs once. When the code gains files built for one
+  # system only, lint and vuln need a pass per system (GOOS) as well.
+  checks:
+    name: lint, vuln, secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the secret scan reads the whole history
+          persist-credentials: false
+      # The cache key of setup-go is the system, the Go version and the hash of this file, not the
+      # job. Each job names a different file, or the first to finish would fill the one cache
+      # with its own build and leave the others cold.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: tools/go.sum
+      - run: make lint vuln secrets
+
+  test:
+    name: test, build (${{ matrix.os }})
+    if: github.event_name != 'schedule' # the weekly run is for new vulnerabilities
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.mod
+      - run: make test build

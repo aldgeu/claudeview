@@ -9,6 +9,16 @@
     "DISABLE_TELEMETRY": "1"
   },
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo \"export GOCACHE='$CLAUDE_PROJECT_DIR/.gocache/build' GOLANGCI_LINT_CACHE='$CLAUDE_PROJECT_DIR/.gocache/lint'\" >> \"$CLAUDE_ENV_FILE\""
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "Edit|MultiEdit|Write",
@@ -50,7 +60,6 @@
     ]
   },
   "enabledPlugins": {
-    "claude-codesetup@claude-plugins-official": true,
     "claude-code-setup@claude-plugins-official": true,
     "claude-md-management@claude-plugins-official": true,
     "claude-security@claude-plugins-official": true,
@@ -76,7 +85,6 @@
   "tui": "fullscreen",
   "autoCompactEnabled": true,
   "autoMemoryEnabled": true,
-  "autoMemoryDirectory": ".claude/memory",
   "sandbox": {
     "enabled": true,
     "network": {

@@ -1,0 +1,18 @@
+# Weekly update proposals for the Go modules (the tool and its pinned developer tools) and for the
+# GitHub Actions. A release is proposed only once it is a week old, so that a compromised release
+# has time to be noticed and withdrawn; security updates are not delayed.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directories: ["/", "/tools"]
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

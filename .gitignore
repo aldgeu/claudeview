@@ -1,0 +1,49 @@
+# Every pattern here is either anchored to the repository root, starts with a dot, or names a file
+# extension, so that none can hide an ordinary Go folder or fixture by accident.
+
+# Build output, coverage and the downloaded tools
+/bin/
+/tools/bin/
+/cover.out
+*.test
+*.prof
+.gocache/
+/go.work
+/go.work.sum
+
+# Secrets and local configuration: never committed
+.env
+.env.*
+!.env.example
+.envrc
+.direnv
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Claude session data holds prompts, code, paths and whatever secrets passed through a session.
+# Only hand-written, synthetic fixtures are committed, and only under a testdata folder.
+*.jsonl
+!**/testdata/**/*.jsonl
+
+# Claude Code: the shared settings and hooks are committed; local state is not
+.claude/settings.local.json
+.claude/.cc-writes/
+.claude/worktrees/
+
+# Scratch, and what git leaves behind after a merge
+/tmp
+*.orig
+*.BACKUP.*
+*.BASE.*
+*.LOCAL.*
+*.REMOTE.*
+
+# Editors and macOS
+.idea/
+.vscode/
+.history
+*.swp
+.DS_Store
+._*

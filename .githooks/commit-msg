@@ -1,0 +1,7 @@
+#!/bin/sh
+# Copyright 2026-2027 ALDG Advisory B.V.
+# SPDX-License-Identifier: Apache-2.0
+
+# Refuses a commit whose message holds a secret or a personal path (gitleaks, .gitleaks.toml): the
+# scans of the changes do not read messages. Turned on per clone with `make hooks`.
+exec make --no-print-directory secrets-message MESSAGE="$1"

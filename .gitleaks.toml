@@ -1,0 +1,19 @@
+# gitleaks configuration (`make secrets`, the commit hooks and CI). The built-in rules for keys and
+# tokens, plus one of our own.
+
+[extend]
+useDefault = true
+
+# Claude session files and the folders that hold them carry the absolute path of the project they
+# belong to, and so the user name of whoever recorded them. A match almost always means a real
+# session file, log or screenshot text was pasted in. Fixtures and examples use /Users/example.
+[[rules]]
+id = "home-directory-path"
+description = "A home directory path naming a real user"
+regex = '''(?:/(?:Users|home)/|-Users-)([A-Za-z0-9._]+)'''
+secretGroup = 1
+keywords = ["/users/", "/home/", "-users-"]
+
+[[rules.allowlists]]
+description = "the placeholder for fixtures and examples, the CI runner's account, the macOS shared folder"
+regexes = ['''^(example|runner|Shared)$''']

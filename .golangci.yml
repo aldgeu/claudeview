@@ -1,0 +1,44 @@
+# golangci-lint v2 configuration. Run it with `make lint` and `make fmt` (the pinned binary:
+# tools/README.md).
+version: "2"
+
+linters:
+  default: standard # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    - contextcheck # contexts are passed on, not replaced
+    - depguard # only the modules listed below
+    - errorlint # errors.Is / errors.As, %w
+    - goheader # every file starts with the licence header
+    - gosec # security checks
+    - misspell
+    - nilerr # no `return nil` after checking err
+    - nolintlint # every //nolint names the linter and says why
+  settings:
+    depguard:
+      rules:
+        # The standard library and this module only. A new external module is added to this list
+        # in the change that adds it to go.mod, so that every dependency is a visible decision.
+        modules:
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/aldgeu/claudeview
+    goheader:
+      values:
+        regexp:
+          YEARS: 20\d\d(-20\d\d)?
+      template: |-
+        Copyright {{ YEARS }} ALDG Advisory B.V.
+        SPDX-License-Identifier: Apache-2.0
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/aldgeu/claudeview

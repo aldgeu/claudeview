@@ -1,0 +1,16 @@
+# Every change is reviewed by an owner. This takes effect once the branch protection of main
+# requires a review from code owners.
+* @aldegoeij
+
+# What decides which code runs, and with whose rights, on a contributor's machine and in CI.
+# Listed on their own so that they keep this owner when the line above gains others.
+/.github/ @aldegoeij
+/.githooks/ @aldegoeij
+/.claude/ @aldegoeij
+/tools/ @aldegoeij
+/Makefile @aldegoeij
+/go.mod @aldegoeij
+/go.sum @aldegoeij
+/.golangci.yml @aldegoeij
+/.gitleaks.toml @aldegoeij
+/SECURITY.md @aldegoeij
