@@ -13,6 +13,7 @@
   },
   "agent": "orchestrator",
   "model": "fable",
+  "effortLevel": "medium",
   "outputStyle": "Orchestrator",
   "hooks": {
     "SessionStart": [

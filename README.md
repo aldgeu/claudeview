@@ -5,8 +5,9 @@ Claude ... View: see all (agent) sessions currently running and click through to
 claudeview is a command-line tool that shows the active and recent Claude sessions on your machine
 in a terminal dashboard, so you keep an overview of what is running where.
 
-> **Status: early.** The dashboard works for Claude Code sessions. Clicking through to VSCode or
-> Claude Desktop is not built yet.
+> **Status: early.** The dashboard works for Claude Code sessions. Double-clicking a session that
+> runs in VS Code (or pressing `o`) brings its VS Code window to the front and switches to the
+> session there. Clicking through to Claude Desktop is not built yet.
 
 ## What it shows
 
@@ -54,9 +55,12 @@ interface.
 
 ## Security
 
-claudeview reads data that holds your prompts and code. It is read-only, makes no network
-connection and writes no session content to disk. [`SECURITY.md`](SECURITY.md) has the full rules,
-how to report a vulnerability, and what contributors must never commit (real session data).
+claudeview reads data that holds your prompts and code. It never changes session data, makes no
+network connection and writes no session content to disk. Besides `claude agents --json` it starts
+a program only when you ask it to open a session in VS Code: `code` and the system's opener for the
+Claude extension's link, which can resume the session in the VS Code window that has focus.
+[`SECURITY.md`](SECURITY.md) has the full rules, how to report a vulnerability, and what
+contributors must never commit (real session data).
 
 ## License
 

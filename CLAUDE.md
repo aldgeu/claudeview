@@ -15,9 +15,9 @@ Everything committed here is published, history included. A leak cannot be taken
 - **No secrets, no personal data**: no keys, tokens, email addresses, host names or user names, in
   code, tests, comments, commit messages or examples alike.
 - `make secrets` (gitleaks, `.gitleaks.toml`) must pass before anything is committed.
-- The security rules the tool itself is held to are in [`SECURITY.md`](SECURITY.md): read-only,
-  local, no copies of session content, terminal-safe output. Read it before touching code that
-  reads or shows session data.
+- The security rules the tool itself is held to are in [`SECURITY.md`](SECURITY.md): read-only
+  (another program only when the person asks for it), local, no copies of session content,
+  terminal-safe output. Read it before touching code that reads or shows session data.
 - What a panel shows and how the grid behaves is decided in [`docs/ux.md`](docs/ux.md). Read it
   before touching the view.
 
@@ -32,6 +32,7 @@ internal/<feature>/      one concern per folder, created when first needed, not 
   catalog/               the current models' short names and context windows
   gitrepo/               a directory's repository and branch, from .git files
   termsafe/              strips terminal controls from untrusted text
+  vscode/                brings a VS Code session's window to the front (`code`, then its link)
   dashboard/             the Bubble Tea view and the plain -list table
 tools/                   the pinned developer tools (tools/README.md); never imported
 ```

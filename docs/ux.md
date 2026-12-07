@@ -137,8 +137,9 @@ folder. It is named by its folder's name only.
   border: the session that most needs you in large type, and beside it a mini grid with a cell per
   session, coloured by state and carrying its icon (2×2 for up to four sessions, 3×2 up to six, 3×3
   up to nine; past nine the last cell counts the rest). Below are the counts per state, the
-  sessions and their running sub-agents, and tokens. `enter` or a second click opens the project's tab. A project with
-  one session keeps its session panel, and opening it also goes to the project's tab.
+  sessions and their running sub-agents, and tokens. `enter`, a double click or `o` opens the
+  project's tab. A project with one session keeps its session panel: `enter` on it also goes to the
+  project's tab, while a double click or `o` acts on its session as on a project's tab.
   Its border follows the liveliest session: a live one before a dormant one, so a
   project with work going on never looks asleep.
 - **On a project's tab**, every session has its own panel.
@@ -166,11 +167,21 @@ folder. It is named by its folder's name only.
   needs you), and the keys. A failed refresh shows there; the last good data stays on screen.
 - Selection: nothing is selected at start or after switching tabs, so no panel looks singled out.
   The first arrow or `hjkl` press selects the first panel, a click selects the panel clicked, and
-  the selected panel has a heavy pink border. Arrows then move it, the mouse wheel scrolls, and a
-  second click or `enter` opens it.
-- On ALL, opening any panel goes to its project's tab. On a project's tab, `enter` opens a
+  the selected panel has a heavy pink border. Arrows then move it, the mouse wheel scrolls, and
+  `enter` opens it. A slow second click on the selected panel simply selects it again, and starts
+  timing a new double click.
+- On ALL, `enter` on any panel goes to its project's tab. On a project's tab, `enter` opens a
   session's detail view: everything known about it, and its sub-agents as a tree
   below the main conversation: state, type, model, background or not, and the task it was given.
+- A double click (a second click on the same panel within 400 ms; the first one selects it) or `o`
+  on the selected panel jumps to where the session runs. For a session that runs in VS Code it
+  brings the VS Code window that has the session's folder open to the front and switches the
+  Claude Code extension there to the session. On a project panel it opens the project's tab. Any
+  other session stays put, and the footer says why: "runs in a terminal · no window to open", or
+  "no messages yet · app not known" for a session never prompted.
+- The footer shows a short note for 5 seconds: "opening example-api in VS Code…", then "opened in
+  VS Code" or "could not open VS Code: " and the reason. A failed refresh takes its place while it
+  lasts.
 - `s` puts the panels that need you most first, by status (needs you, your turn, working,
   dormant, dead), keeping the A to Z or youngest-first order within each; off by default, so panels keep their place.
 - `?` shows help with the meaning of every symbol; `q` quits.
@@ -191,6 +202,7 @@ folder. It is named by its folder's name only.
 | Last message, dormant | The latest timestamp in the transcripts of the conversation and its sub-agents |
 | Sub-agents | The session's sub-agent transcripts and the metadata file beside each: type, task, model, background or not, nesting depth, and whether it finished. Where an older metadata file does not record finishing, a sub-agent runs until its last response is final or it has handed its report back. One last written before the session started (an earlier run, before a resume) does not count |
 | App | The entrypoint recorded in the transcript: `claude-vscode`, `claude-desktop`, `cli`, `sdk-…` |
+| VS Code window to jump to | The session's working directory (from `claude agents --json`) and its ID; only for a session whose entrypoint is `claude-vscode` |
 
 The transcript format is internal to Claude Code and changes between versions. A field that is
 missing or has changed shape turns its value into `–`; it never breaks the panel.
