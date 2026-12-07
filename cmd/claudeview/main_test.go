@@ -19,8 +19,7 @@ func TestRun(t *testing.T) {
 		wantStderr string
 	}{
 		{name: "version", arguments: []string{"-version"}, wantStdout: "claudeview dev\n"},
-		{name: "no arguments", wantStdout: "claudeview dev"},
-		{name: "help", arguments: []string{"-h"}, wantStderr: "-version"},
+		{name: "help", arguments: []string{"-h"}, wantStderr: "-list"},
 		{name: "unknown flag", arguments: []string{"-nope"}, wantCode: 2, wantStderr: "-nope"},
 		{name: "unexpected argument", arguments: []string{"extra"}, wantCode: 2, wantStderr: `claudeview: unexpected argument "extra"`},
 	}
@@ -28,7 +27,7 @@ func TestRun(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			var stdout, stderr bytes.Buffer
-			code := run(t.Context(), test.arguments, &stdout, &stderr)
+			code := run(t.Context(), test.arguments, strings.NewReader(""), &stdout, &stderr)
 			if code != test.wantCode {
 				t.Errorf("exit code %d, want %d (stderr %q)", code, test.wantCode, stderr.String())
 			}

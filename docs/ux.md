@@ -21,8 +21,9 @@ answers three questions, in this order:
   what) and what is coming (compaction, cache expiry).
 - **Overview first, details on demand.** A panel carries a handful of facts. Everything else is in
   the detail view of the selected session.
-- **Stable positions.** Panels keep their place, ordered by start time, so a session is found where
-  it was last time. Sorting "needs you first" is a toggle, never the default.
+- **Stable positions.** Panels keep their place, so a session is found where it was last time:
+  on `ALL` projects run A to Z by name, on a project's tab the live sessions run youngest first, followed by
+  the dormant and dead ones, youngest first too. Sorting "needs you first" is a toggle, never the default.
 - **Nothing hidden.** Sessions outside the visible rows are counted in the header, and the footer
   says how many are below and whether any of them needs a person.
 - **Measured, not estimated.** A value is shown only when it is read from a recorded source. A value
@@ -37,62 +38,143 @@ answers three questions, in this order:
 
 Ranked by how much they need a person. Colour follows the rank.
 
-| State | Icon | Meaning |
+| State | Icon | Colour | Meaning |
+|---|---|---|---|
+| Needs you: permission | `▲` | coral | Stopped in the middle of work, waiting for an approval |
+| Needs you: input | `▲` | coral | Asked a question or opened a dialog |
+| Your turn | `✓` | sunshine yellow | Finished its turn; waiting for the next prompt |
+| Working | `●` | lagoon blue | Running a turn |
+| Ended | `✕` | grey | A background session that finished, failed or was stopped |
+
+The palette is a tropical sunset: pale yellow, peach, coral, hibiscus pink and lavender, a lagoon
+blue for work in progress, and greys for what is still. Peach marks warnings (plan mode, a cache
+about to expire), pink the selection, and the app's name in the header runs through the whole
+gradient.
+
+**One colour per status.** A session's status is its state, unless it has gone still. One mapping
+gives each status its colour, and the large number, the state icon and word, the panel's border
+and the session's cell in a project panel all take it from there, so they always agree:
+
+| Status | Colour | When |
 |---|---|---|
-| Needs you: permission | `▲` | Stopped in the middle of work, waiting for an approval |
-| Needs you: input | `▲` | Asked a question or opened a dialog |
-| Your turn | `✓` | Finished its turn; waiting for the next prompt |
-| Working | `●` | Running a turn |
-| Compacting | `●` | Working, with a `compacting` note |
-| Failed, stopped | `✕` | Ended without finishing |
+| Needs you | coral | Waiting for a permission or an answer |
+| Your turn | sunshine yellow | Finished its turn |
+| Working | lagoon blue | Running a turn |
+| Dormant | dusky lavender grey | No message for 30 minutes (sub-agents included), or its prompt cache has expired. It keeps its state's icon and word; what it waits for is probably not urgent, and resuming it costs a full cache write |
+| Dead | dark grey | Ended, not known, or no message for over an hour. A session that was never prompted has no transcript; it shows "no messages yet" and ages from its start, so a panel opened and forgotten ends as `DEAD`, "never used". A session still listed but silent that long shows `✕ DEAD` with the state it died in below ("was your turn") |
+
+A selected panel that is dormant or dead gets a pink border, so the selection stays easy to find.
 
 Plan mode is a mode, not a state: a session can be planning and waiting at once. It is shown as a
 `PLAN` badge beside the model.
 
 ## Visual hierarchy of a panel
 
-A terminal has one font size. Size is made with block glyphs that span rows, weight with bold and
-bright, and quiet with dim text. A panel has exactly three levels:
+A terminal has one font size. Size is made with half-block glyphs that span three rows, weight with
+bold and colour, and quiet with dim text. A panel has exactly three levels:
 
-1. **Large: the state and how long it has lasted.** The state icon and the time in that state, drawn
-   in block digits two rows tall and in the state's colour, with the state word and its reason
-   beside it. This is the one element readable from across the room.
+1. **Large: the state and how long it has lasted.** The state icon and the time in that state in
+   large digits, in the state's colour, with the state word and its reason beside it. Units stay
+   small beside their number (`4m`, `2h05m`, `3d04h`); under a minute shows `0m`, so nothing ticks
+   every second. This is the one element readable from across the room.
 2. **Medium: context.** One bold line: a bar and the share of the model's context window in use.
    Once the session has compacted automatically, a tick on the bar marks the token count at which
    that happened.
-3. **Small: everything else, icon led and dim.** Model and mode, agents and sub-agents, tokens,
-   prompt cache, session age.
+3. **Small: everything else, icon led and dim.** The main conversation's sub-agents, model and
+   mode, the app the session runs in, tokens, prompt cache, session age.
 
-The session's identity (repository and branch) is the panel's title, in the border.
+A session is one main conversation: the one you talk to. Sub-agents are not sessions; they hang
+below the conversation that started them and are never counted at its level.
+
+The session's identity (project and branch) is the panel's title, in the border.
 
 ```
-╭─ example-api · feature/login ──────────╮
-│                                        │
-│  ▲   █ █  █▀▄▀█     NEEDS YOU          │
-│      ▀▀█  █ ▀ █     permission         │
-│                                        │
-│  ctx ▓▓░░░░░░░░  24%  of 1M            │
-│                                        │
-│  ◆ fable-5.2 PLAN   ⑂ 1+3   ⏱ 2h14m    │
-│  Σ 1.2M tokens      ❄ cache 11m        │
-╰────────────────────────────────────────╯
+╭─ example-api · feature/login ────────╮
+│   ▄ ▄                                │
+│ ▲ █▄█   NEEDS YOU                    │
+│     █m  permission                   │
+│ └⋔ 1 sub-agent running  Explore      │
+│ ctx ▓▓▓▓░░░┃░░░░░░░░░░░░ 24% of 1M   │
+│ ◆ fable-5.2  PLAN  ▣ VS Code         │
+│ Σ 1.2M  ◔ 11m  ✎ 4m  ◷ 2h14m         │
+╰──────────────────────────────────────╯
 ```
 
-- `⑂ 1+3` is one main agent and three running sub-agents.
-- `❄ cache 11m` is the time until the prompt cache expires. It is shown while the session waits and
-  hidden while it works, because every request renews it.
-- Icons are single-width symbols, never emoji, and each has an ASCII fallback.
+- `└⋔` hangs the conversation's sub-agents below it: how many run, and their types. When none
+  runs it says how many finished, dimmed; a conversation that never started one leaves the row
+  empty.
+- `▣ VS Code` is the app the session runs in: VS Code, Desktop (the Claude desktop app), terminal
+  or SDK.
+- `◔ 11m` is the time until the prompt cache expires. It is shown while the session waits and hidden
+  while it works, because every request renews it. It turns peach in the last quarter of its life.
+- `✎ 4m` is the time since the last message of the conversation or any of its sub-agents.
+- `◷ 2h14m` is the session's age.
+- Icons are single-width symbols, never emoji, and each has an ASCII fallback (`-ascii`).
+
+## Projects and tabs
+
+A project is a git repository (a worktree counts as its main repository), or else the session's
+folder. It is named by its folder's name only.
+
+- **Tabs.** Below the header is a tab strip, drawn the way Charm's own Bubble Tea and Lip Gloss
+  examples draw tabs: each tab is a small box standing on a baseline that runs the full width, and
+  the active tab is open at the bottom, joined to the content below it, so which tab is open shows
+  in the shape, not only in the colour. The active tab's label is bold and its border bright;
+  others are dim. Tabs are `ALL`, then one per project with live sessions, A to Z like the
+  panels on `ALL`; each shows its session count and, in red, `▲` and how many need you. When they
+  do not fit, the strip scrolls to keep the active tab in view and counts the rest (`+2 more`). The
+  gap at the right names the keys. A click anywhere on a tab, `tab` / `shift+tab`, or `0` to `9`
+  opens a tab. `esc` steps back one level at a time: from a detail view to its tab, then from a
+  selected panel to nothing selected, then from a project's tab to `ALL`.
+
+```
+ ╭──────────╮╭──────────────────╮╭───────────────╮
+ │ ALL 4 ▲1 ││ example-api 2 ▲1 ││ example-web 1 │          tab · shift+tab
+─┘          └┴──────────────────┴┴───────────────┴──────────────────────────
+```
+
+- **On ALL, one panel per project.** A project with several sessions is one panel, with a double
+  border: the session that most needs you in large type, and beside it a mini grid with a cell per
+  session, coloured by state and carrying its icon (2×2 for up to four sessions, 3×2 up to six, 3×3
+  up to nine; past nine the last cell counts the rest). Below are the counts per state, the
+  sessions and their running sub-agents, and tokens. `enter` or a second click opens the project's tab. A project with
+  one session keeps its session panel, and opening it also goes to the project's tab.
+  Its border follows the liveliest session: a live one before a dormant one, so a
+  project with work going on never looks asleep.
+- **On a project's tab**, every session has its own panel.
+
+```
+╔═ example-api ════════════════════════╗
+║   ▄ ▄                         ▲   ●  ║
+║ ▲ █▄█   NEEDS YOU                    ║
+║     █m  feature/login · lo…          ║
+║                                      ║
+║ ▲ 1 need you  ● 1 working            ║
+║ 2 sessions  ⋔ 1 sub-agent running    ║
+║ Σ 1.2M  18k/min  enter: open         ║
+╚══════════════════════════════════════╝
+```
 
 ## The grid
 
-- Four columns by two rows on a wide terminal. The column count drops to three, two or one as the
-  terminal narrows; a panel never shrinks below its minimum width.
-- More sessions than fit: the grid scrolls by whole rows.
+- Four columns on a wide terminal, dropping to three, two or one as it narrows; a panel never
+  shrinks below its minimum width. Rows scroll as the selection moves.
 - The dashboard refreshes every 3 seconds.
-- Header: counts per state (`2 need you · 5 working · 2 your turn`) and the combined token rate.
-- Footer: what is below the fold (`▼ 1 more below (1 needs you)`) and the keys.
-- Keys: arrows or `hjkl` move the selection, `enter` opens the detail view, `s` toggles the sort,
-  `?` shows help, `q` quits.
+- Header: counts per state (`▲ 2 need you  ✓ 2 your turn  ● 5 working`) and the combined token rate
+  over the last 5 minutes.
+- Footer: what is outside the visible rows (`▼ 1 more below (1 need you)`, in peach when any of it
+  needs you), and the keys. A failed refresh shows there; the last good data stays on screen.
+- Selection: nothing is selected at start or after switching tabs, so no panel looks singled out.
+  The first arrow or `hjkl` press selects the first panel, a click selects the panel clicked, and
+  the selected panel has a heavy pink border. Arrows then move it, the mouse wheel scrolls, and a
+  second click or `enter` opens it.
+- On ALL, opening any panel goes to its project's tab. On a project's tab, `enter` opens a
+  session's detail view: everything known about it, and its sub-agents as a tree
+  below the main conversation: state, type, model, background or not, and the task it was given.
+- `s` puts the panels that need you most first, by status (needs you, your turn, working,
+  dormant, dead), keeping the A to Z or youngest-first order within each; off by default, so panels keep their place.
+- `?` shows help with the meaning of every symbol; `q` quits.
+- When output is not a terminal, or with `-list`, the sessions are printed once as a plain table.
 
 ## Where each value comes from
 
@@ -100,13 +182,15 @@ The session's identity (repository and branch) is the panel's title, in the bord
 |---|---|
 | State, waiting reason, working directory, start time | `claude agents --json`, the documented list of live sessions |
 | Time in state | Timestamps of the session's transcript entries |
-| Repository, branch | The working directory's `.git`, and the branch recorded in the transcript |
+| Project, branch | The working directory's `.git` files, read directly; else the branch recorded in the transcript |
 | Model, plan mode | The latest transcript entries of the session |
 | Tokens, context used | The usage recorded with each response in the transcript |
 | Context window | A fixed table of the current Claude models. A model that is not in it shows the token count without a percentage |
 | Compaction tick | The token count recorded at the session's last automatic compaction; absent until there is one |
 | Cache expiry | The time of the last request plus the cache lifetime recorded with it |
-| Sub-agents | The session's sub-agent transcripts |
+| Last message, dormant | The latest timestamp in the transcripts of the conversation and its sub-agents |
+| Sub-agents | The session's sub-agent transcripts and the metadata file beside each: type, task, model, background or not, nesting depth, and whether it finished. Where an older metadata file does not record finishing, a sub-agent runs until its last response is final or it has handed its report back. One last written before the session started (an earlier run, before a resume) does not count |
+| App | The entrypoint recorded in the transcript: `claude-vscode`, `claude-desktop`, `cli`, `sdk-…` |
 
 The transcript format is internal to Claude Code and changes between versions. A field that is
 missing or has changed shape turns its value into `–`; it never breaks the panel.

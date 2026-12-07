@@ -1,0 +1,2 @@
+{"type":"user","isSidechain":true,"timestamp":"2026-12-07T09:22:00.000Z","message":{"role":"user","content":"Find the handlers"}}
+{"type":"assistant","isSidechain":true,"timestamp":"2026-12-07T09:23:00.000Z","message":{"id":"msg_s1","model":"claude-haiku-5-5","stop_reason":"tool_use","content":[{"type":"tool_use","name":"Grep"}],"usage":{"input_tokens":1000,"output_tokens":100}}}

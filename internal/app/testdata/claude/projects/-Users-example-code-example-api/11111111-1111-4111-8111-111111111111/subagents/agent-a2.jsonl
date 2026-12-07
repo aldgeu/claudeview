@@ -1,0 +1,2 @@
+{"type":"user","isSidechain":true,"timestamp":"2026-12-07T09:05:00.000Z","message":{"role":"user","content":"Review the plan"}}
+{"type":"assistant","isSidechain":true,"timestamp":"2026-12-07T09:06:00.000Z","message":{"id":"msg_s2","model":"claude-opus-5-5","stop_reason":"end_turn","content":[{"type":"text","text":"Looks fine."}],"usage":{"input_tokens":2000,"output_tokens":900}}}

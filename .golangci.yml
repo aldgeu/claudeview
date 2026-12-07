@@ -23,6 +23,8 @@ linters:
           allow:
             - $gostd
             - github.com/aldgeu/claudeview
+            - charm.land/bubbletea/v2 # the terminal UI: input, rendering, the full-screen view
+            - charm.land/lipgloss/v2 # styles, borders and colours for that view
     goheader:
       values:
         regexp:

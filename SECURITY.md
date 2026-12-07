@@ -15,9 +15,14 @@ claudeview reads Claude session data on your machine. That data holds your promp
 paths and any secret that passed through a session, so the tool is held to these rules. A change
 that breaks one is a security bug:
 
-- **Read-only.** It never changes, moves or deletes session data.
+- **Read-only.** It never changes, moves or deletes session data. It reads three things: the
+  output of `claude agents --json` (the list of live sessions Claude Code documents for other
+  programs), the transcripts under Claude Code's folder with the metadata files of their sub-agents, and the `.git` files of a session's
+  working directory. It runs no other program.
 - **Local.** It makes no network connection and sends no telemetry.
-- **No copies.** It writes no session content to disk: no cache, no log, no crash report.
+- **No copies.** It writes no session content to disk: no cache, no log, no crash report. What it
+  reads stays in memory, and only the few facts a panel shows are kept; message text is never read
+  into memory beyond the line being parsed.
 - **Terminal-safe.** Text from a session is untrusted input. Control characters and escape
   sequences are removed before it is shown, so a session cannot rewrite your terminal.
 

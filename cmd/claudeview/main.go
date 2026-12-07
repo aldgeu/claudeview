@@ -1,8 +1,9 @@
 // Copyright 2026-2027 ALDG Advisory B.V.
 // SPDX-License-Identifier: Apache-2.0
 
-// Command claudeview lists the active and recent Claude sessions on this machine in a terminal
-// dashboard; with -version it prints its version and exits.
+// Command claudeview shows the live Claude sessions on this machine in a terminal dashboard. With
+// -list, or when its output is not a terminal, it prints them once as a table; with -version it
+// prints its version.
 package main
 
 import (
@@ -29,16 +30,18 @@ const (
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr)
+	code := run(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
 	stop()
 	os.Exit(code)
 }
 
 // run is the whole command without the process around it; it returns the exit code.
-func run(ctx context.Context, arguments []string, stdout, stderr io.Writer) int {
+func run(ctx context.Context, arguments []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet(app.Name, flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	printVersion := flags.Bool("version", false, "print the version and exit")
+	list := flags.Bool("list", false, "print the sessions once, as a plain table, and exit")
+	ascii := flags.Bool("ascii", false, "draw with ASCII characters only")
 	if err := flags.Parse(arguments); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -55,10 +58,33 @@ func run(ctx context.Context, arguments []string, stdout, stderr io.Writer) int 
 		}
 		return 0
 	}
-	if err := app.New(version).Run(ctx, stdout); err != nil {
+	claudeDirectory, err := app.ClaudeDirectory(os.Getenv)
+	if err != nil {
+		return fail(stderr, exitFailure, err)
+	}
+	application := app.New(app.Config{Version: version, ClaudeDirectory: claudeDirectory, ASCII: *ascii})
+	if *list || !isTerminal(stdout) {
+		err = application.List(ctx, stdout)
+	} else {
+		err = application.Run(ctx, stdin, stdout)
+	}
+	if err != nil {
 		return fail(stderr, exitFailure, err)
 	}
 	return 0
+}
+
+// isTerminal reports whether output is a terminal, which the live dashboard needs.
+func isTerminal(output io.Writer) bool {
+	file, ok := output.(*os.File)
+	if !ok {
+		return false
+	}
+	info, err := file.Stat()
+	if err != nil {
+		return false
+	}
+	return info.Mode()&os.ModeCharDevice != 0
 }
 
 // fail reports err on stderr and returns code.

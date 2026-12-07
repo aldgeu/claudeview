@@ -1,8 +1,7 @@
 # CLAUDE.md — claudeview
 
-A Go command-line tool: a terminal dashboard listing the active and recent Claude sessions on this
-machine. What it does and how to build it: [`README.md`](README.md). Only the scaffold exists; the
-dashboard and the reading of session data are not built yet.
+A Go command-line tool: a terminal dashboard of the live Claude Code sessions on this machine.
+What it does and how to build it: [`README.md`](README.md).
 
 ## This repository is public
 
@@ -27,7 +26,13 @@ Everything committed here is published, history included. A leak cannot be taken
 ```
 cmd/claudeview/main.go   wiring only: flags, signals, exit code
 internal/app/            composition root: builds the parts and owns their lifecycle
-internal/<feature>/      one concern per folder, created when first needed, not before
+internal/<feature>/      one concern per folder, created when first needed, not before:
+  livelist/              runs `claude agents --json`, the documented list of live sessions
+  transcript/            reads transcripts incrementally into a summary (internal format: tolerant)
+  catalog/               the current models' short names and context windows
+  gitrepo/               a directory's repository and branch, from .git files
+  termsafe/              strips terminal controls from untrusted text
+  dashboard/             the Bubble Tea view and the plain -list table
 tools/                   the pinned developer tools (tools/README.md); never imported
 ```
 
@@ -46,7 +51,7 @@ scan) must pass before a change is done; it installs the pinned linters on first
   those. A SessionStart hook (`.claude/settings.json`) sets `GOCACHE` and `GOLANGCI_LINT_CACHE` to
   folders under `.gocache/` (ignored) for every command of a session. `make vuln` and `make tools`
   need the network and run outside the sandbox.
-- **External modules are the user's decision.** The tool is standard library only so far. Before
+- **External modules are the user's decision.** Bubble Tea v2 and Lip Gloss v2 are the only ones. Before
   adding a module, say what it is needed for, what the alternative costs, and what it pulls in; then
   wait for a yes. An approved module is added to the allow-list in `.golangci.yml` in the same
   change.
